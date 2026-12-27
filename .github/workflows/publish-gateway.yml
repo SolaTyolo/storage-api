@@ -1,10 +1,17 @@
+# Build and push the public obj-gateway image to Tencent CCR.
+# Image: ccr.ccs.tencentyun.com/solat/obj-gateway:<tag>
+#
+# No automatic trigger. Publish from Actions → Publish gateway image to TCR.
+
 name: Publish gateway image to TCR
 
 on:
-  push:
-    tags:
-      - "gateway-v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to publish (e.g. 0.3.2 or v1.2.3)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -31,18 +38,15 @@ jobs:
         id: meta
         run: |
           IMAGE="${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}"
-          if [[ "${GITHUB_REF}" == refs/tags/gateway-v* ]]; then
-            VERSION="${GITHUB_REF_NAME#gateway-v}"
-            TAGS="${IMAGE}:${VERSION},${IMAGE}:latest"
-          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            VERSION="dev-${GITHUB_SHA::7}"
-            TAGS="${IMAGE}:latest"
-          else
-            echo "unsupported ref: ${GITHUB_REF}" >&2
+          VERSION="${{ inputs.tag }}"
+          VERSION="${VERSION#gateway-v}"
+          VERSION="${VERSION#v}"
+          if [ -z "$VERSION" ]; then
+            echo "empty tag" >&2
             exit 1
           fi
           echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "tags=${IMAGE}:${VERSION}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx

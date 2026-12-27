@@ -48,11 +48,15 @@ docs/                  架构、OpenAPI、SDK 文档
 | `DEFAULT_EXPIRE_SEC` / `MAX_EXPIRE_SEC` | 预签名默认有效期（900）/ 客户端可请求的上限（86400） |
 | `CORS_ALLOWED_ORIGINS` | 允许的浏览器来源，逗号分隔（默认 `*`） |
 | `MAX_BODY_BYTES` | JSON 请求体上限（默认 1 MiB） |
-| `BUCKET_<NAME>_*` | 按桶拆分的环境变量（必填 `ENDPOINT` / `ACCESSKEY` / `SECRETKEY`；可选 `NAME`、`PUBLICENDPOINT`、`CDNDOMAIN`、`USESSL`、`REGION`、`ADDRESSING`、`MAXUPLOADBYTES`、`ALLOWEDCONTENTTYPES`） |
+| `ENV_FILE` | 可选 `.env` 路径；未设置时若存在 `./.env` 则加载。已有进程环境变量优先 |
+| `CONFIG_FILE` | 可选 YAML（见 [config/buckets.yaml](config/buckets.yaml)）。`${VAR}` / `${VAR:-default}` 从环境展开 |
+| `BUCKET_<NAME>_*` | YAML 未声明 `bucket` 时按桶拆分的环境变量（必填 `ENDPOINT` / `ACCESSKEY` / `SECRETKEY`；可选 `NAME`、`PUBLICENDPOINT`、`CDNDOMAIN`、`USESSL`、`REGION`、`ADDRESSING`、`MAXUPLOADBYTES`、`ALLOWEDCONTENTTYPES`） |
+
+加载顺序：`.env`（只补未设置的键）→ YAML（`CONFIG_FILE`）→ 进程环境变量覆盖。包装镜像可以自带 YAML，密钥仍由 Compose / `.env` 注入。
 
 JWT 必须带 `exp`。浏览器只应拿到按用户前缀限定的短期 token，不要下发 `service_role`。配置了 `cdnDomain` 的桶视为公开可读，私有数据请放到单独的桶，通过 `/presign/get` 访问。
 
-本地 Docker 基础镜像可通过根目录 `.env` 覆盖（见 `.env.example` 中的 `GOLANG_IMAGE` / `ALPINE_IMAGE` 等）。推送到腾讯云 TCR：配置仓库 Secrets `TCR_USERNAME` / `TCR_PASSWORD`，在 `main` 合入或打 `gateway-v*` 标签时由 Actions 构建并推送 gateway 镜像。
+本地 Docker 基础镜像可通过根目录 `.env` 覆盖（见 `.env.example` 中的 `GOLANG_IMAGE` / `ALPINE_IMAGE` 等）。gateway 镜像改为手动发布：GitHub Actions → **Publish gateway image to TCR**。GitHub 不会在打 tag 时自动推送。public 镜像 `solat/obj-gateway` 发布后，再在 befship-backend 包装为 `postship/storage-api`。
 
 ## 业务集成
 

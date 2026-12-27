@@ -63,6 +63,10 @@ Adapters wrap storage errors with `adapter.ErrNotFound`, `ErrInvalid`, `ErrAcces
 
 `cdnUrl` is only meaningful for buckets that are publicly readable (anonymous read policy or a public CDN origin). In such a bucket **every** object is readable by anyone who knows the key, so prefix and scope checks only protect writes and presigned GETs. Keep private data in a separate bucket **without** an anonymous policy and without `cdnDomain`, and serve it via `/presign/get`. The Docker dev stack makes `uploads` public for convenience.
 
+## Configuration sources
+
+Gateway loads, in order: optional `.env` (`ENV_FILE` or `./.env`, existing env wins), optional YAML (`CONFIG_FILE`), then process environment overrides. Buckets come from YAML `bucket:` when that map is present, otherwise from `BUCKET_<KEY>_*`. YAML strings expand `${VAR}` and `${VAR:-default}`.
+
 ## Operations
 
 - `GET /health`: liveness (process up).

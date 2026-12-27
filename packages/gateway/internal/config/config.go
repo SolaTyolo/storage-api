@@ -64,7 +64,7 @@ type BucketConfig struct {
 	AllowedContentTypes []string
 }
 
-// Config is gateway runtime configuration from environment.
+// Config is gateway runtime configuration from .env, YAML, and process environment.
 type Config struct {
 	ListenAddr  string
 	JWTSecret   string
@@ -80,37 +80,40 @@ type Config struct {
 	BucketByName       map[string]BucketConfig
 }
 
-// Load reads configuration from environment variables.
+// Load reads configuration from optional .env / CONFIG_FILE YAML, then environment variables.
+// Process env always overrides file values. Buckets come from YAML when CONFIG_FILE lists them,
+// otherwise from BUCKET_<KEY>_* groups.
 func Load() (*Config, error) {
-	defaultExpire, err := envInt("DEFAULT_EXPIRE_SEC", 900)
-	if err != nil {
-		return nil, err
-	}
-	maxExpire, err := envInt("MAX_EXPIRE_SEC", 86400)
-	if err != nil {
-		return nil, err
-	}
-	maxBody, err := envInt("MAX_BODY_BYTES", 1<<20)
-	if err != nil {
-		return nil, err
-	}
-	allowNoJWT, err := envBool("ALLOW_NO_JWT")
-	if err != nil {
+	if err := loadDotEnv(); err != nil {
 		return nil, err
 	}
 
 	cfg := &Config{
-		ListenAddr:         envOr("LISTEN_ADDR", ":8080"),
-		JWTSecret:          os.Getenv("JWT_SECRET"),
-		JWTIssuer:          strings.TrimSpace(os.Getenv("JWT_ISSUER")),
-		JWTAudience:        strings.TrimSpace(os.Getenv("JWT_AUDIENCE")),
-		DefaultExpire:      time.Duration(defaultExpire) * time.Second,
-		MaxExpire:          time.Duration(maxExpire) * time.Second,
-		CORSAllowedOrigins: splitList(envOr("CORS_ALLOWED_ORIGINS", "*")),
-		MaxBodyBytes:       int64(maxBody),
+		ListenAddr:         ":8080",
+		DefaultExpire:      900 * time.Second,
+		MaxExpire:          86400 * time.Second,
+		CORSAllowedOrigins: []string{"*"},
+		MaxBodyBytes:       1 << 20,
 		BucketByName:       make(map[string]BucketConfig),
 	}
 
+	var fc *fileConfig
+	if path := strings.TrimSpace(os.Getenv("CONFIG_FILE")); path != "" {
+		loaded, err := loadYAMLFile(path)
+		if err != nil {
+			return nil, err
+		}
+		fc = loaded
+		if err := applyFileConfig(cfg, fc); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := applyEnvOverrides(cfg); err != nil {
+		return nil, err
+	}
+
+	allowNoJWT := cfg.AllowNoJWT
 	switch {
 	case cfg.JWTSecret != "":
 		cfg.AllowNoJWT = false
@@ -133,7 +136,7 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("CORS_ALLOWED_ORIGINS must not be empty")
 	}
 
-	buckets, err := loadBucketsFromEnv()
+	buckets, err := loadBuckets(fc)
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +149,64 @@ func Load() (*Config, error) {
 		cfg.BucketByName[b.Name] = *b
 	}
 	return cfg, nil
+}
+
+func applyEnvOverrides(cfg *Config) error {
+	if v := strings.TrimSpace(os.Getenv("LISTEN_ADDR")); v != "" {
+		cfg.ListenAddr = v
+	}
+	if v := os.Getenv("JWT_SECRET"); v != "" {
+		cfg.JWTSecret = v
+	}
+	if v := strings.TrimSpace(os.Getenv("JWT_ISSUER")); v != "" {
+		cfg.JWTIssuer = v
+	}
+	if v := strings.TrimSpace(os.Getenv("JWT_AUDIENCE")); v != "" {
+		cfg.JWTAudience = v
+	}
+	if _, ok := os.LookupEnv("ALLOW_NO_JWT"); ok {
+		allowNoJWT, err := envBool("ALLOW_NO_JWT")
+		if err != nil {
+			return err
+		}
+		cfg.AllowNoJWT = allowNoJWT
+	}
+	if strings.TrimSpace(os.Getenv("DEFAULT_EXPIRE_SEC")) != "" {
+		n, err := envInt("DEFAULT_EXPIRE_SEC", 900)
+		if err != nil {
+			return err
+		}
+		cfg.DefaultExpire = time.Duration(n) * time.Second
+	}
+	if strings.TrimSpace(os.Getenv("MAX_EXPIRE_SEC")) != "" {
+		n, err := envInt("MAX_EXPIRE_SEC", 86400)
+		if err != nil {
+			return err
+		}
+		cfg.MaxExpire = time.Duration(n) * time.Second
+	}
+	if v := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")); v != "" {
+		cfg.CORSAllowedOrigins = splitList(v)
+	}
+	if strings.TrimSpace(os.Getenv("MAX_BODY_BYTES")) != "" {
+		n, err := envInt("MAX_BODY_BYTES", 1<<20)
+		if err != nil {
+			return err
+		}
+		cfg.MaxBodyBytes = int64(n)
+	}
+	return nil
+}
+
+func loadBuckets(fc *fileConfig) ([]BucketConfig, error) {
+	if fc != nil && len(fc.Bucket) > 0 {
+		return bucketsFromYAML(fc)
+	}
+	return loadBucketsFromEnv()
+}
+
+func seconds(n int) time.Duration {
+	return time.Duration(n) * time.Second
 }
 
 // loadBucketsFromEnv discovers BUCKET_<KEY>_* groups and builds BucketConfig entries.
@@ -221,9 +282,6 @@ func bucketFromEnvGroup(key string, fields map[string]string) (BucketConfig, err
 		Addressing:          strings.TrimSpace(fields["ADDRESSING"]),
 		AllowedContentTypes: splitList(fields["ALLOWEDCONTENTTYPES"]),
 	}
-	if b.Endpoint == "" || b.AccessKey == "" || b.SecretKey == "" {
-		return BucketConfig{}, fmt.Errorf("%s: ENDPOINT, ACCESSKEY, SECRETKEY are required", prefix)
-	}
 	if v := strings.TrimSpace(fields["USESSL"]); v != "" {
 		useSSL, err := strconv.ParseBool(v)
 		if err != nil {
@@ -236,34 +294,44 @@ func bucketFromEnvGroup(key string, fields map[string]string) (BucketConfig, err
 		if err != nil {
 			return BucketConfig{}, fmt.Errorf("%s_MAXUPLOADBYTES: invalid integer %q", prefix, v)
 		}
-		if n < 0 {
-			return BucketConfig{}, fmt.Errorf("%s_MAXUPLOADBYTES must be >= 0", prefix)
-		}
 		b.MaxUploadBytes = n
 	}
+	if err := validateBucket(prefix, &b); err != nil {
+		return BucketConfig{}, err
+	}
+	return b, nil
+}
+
+func validateBucket(prefix string, b *BucketConfig) error {
+	if b.Endpoint == "" || b.AccessKey == "" || b.SecretKey == "" {
+		return fmt.Errorf("%s: ENDPOINT, ACCESSKEY, SECRETKEY are required", prefix)
+	}
+	if b.MaxUploadBytes < 0 {
+		return fmt.Errorf("%s_MAXUPLOADBYTES must be >= 0", prefix)
+	}
 	if err := validateEndpoint(b.Endpoint); err != nil {
-		return BucketConfig{}, fmt.Errorf("%s_ENDPOINT: %w", prefix, err)
+		return fmt.Errorf("%s_ENDPOINT: %w", prefix, err)
 	}
 	if b.PublicEndpoint != "" {
 		if err := validateEndpoint(b.PublicEndpoint); err != nil {
-			return BucketConfig{}, fmt.Errorf("%s_PUBLICENDPOINT: %w", prefix, err)
+			return fmt.Errorf("%s_PUBLICENDPOINT: %w", prefix, err)
 		}
 	}
 	if err := validateAddressing(b.Addressing); err != nil {
-		return BucketConfig{}, fmt.Errorf("%s_ADDRESSING: %w", prefix, err)
+		return fmt.Errorf("%s_ADDRESSING: %w", prefix, err)
 	}
 	if err := rejectCOSBucketHost(b.Endpoint); err != nil {
-		return BucketConfig{}, fmt.Errorf("%s_ENDPOINT: %w", prefix, err)
+		return fmt.Errorf("%s_ENDPOINT: %w", prefix, err)
 	}
 	if b.PublicEndpoint != "" {
 		if err := rejectCOSBucketHost(b.PublicEndpoint); err != nil {
-			return BucketConfig{}, fmt.Errorf("%s_PUBLICENDPOINT: %w", prefix, err)
+			return fmt.Errorf("%s_PUBLICENDPOINT: %w", prefix, err)
 		}
 	}
 	if b.Region == "" {
 		b.Region = "us-east-1"
 	}
-	return b, nil
+	return nil
 }
 
 // GetBucket returns bucket config by name.
@@ -373,13 +441,6 @@ func endpointHost(raw string) string {
 		return ""
 	}
 	return u.Host
-}
-
-func envOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
 }
 
 func envInt(key string, def int) (int, error) {

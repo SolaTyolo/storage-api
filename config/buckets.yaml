@@ -1,0 +1,24 @@
+# Optional gateway config. Point CONFIG_FILE at this file, or keep using
+# BUCKET_<KEY>_* environment variables when CONFIG_FILE is unset.
+#
+# ${VAR} and ${VAR:-default} expand from the process environment / .env.
+# Secrets should stay in env, not in a committed file.
+
+listenAddr: "${LISTEN_ADDR:-:8080}"
+jwtSecret: "${JWT_SECRET}"
+defaultExpireSec: 900
+maxExpireSec: 86400
+corsAllowedOrigins: "${CORS_ALLOWED_ORIGINS:-http://localhost:5173}"
+maxBodyBytes: 1048576
+
+bucket:
+  uploads:
+    name: "${BUCKET_UPLOADS_NAME:-uploads}"
+    endpoint: "${BUCKET_UPLOADS_ENDPOINT:-http://localhost:9000}"
+    publicEndpoint: "${BUCKET_UPLOADS_PUBLICENDPOINT:-http://localhost:9000}"
+    accessKey: "${BUCKET_UPLOADS_ACCESSKEY}"
+    secretKey: "${BUCKET_UPLOADS_SECRETKEY}"
+    cdnDomain: "${BUCKET_UPLOADS_CDNDOMAIN:-http://localhost:8081/uploads}"
+    useSSL: "${BUCKET_UPLOADS_USESSL:-false}"
+    region: "${BUCKET_UPLOADS_REGION:-us-east-1}"
+    addressing: "${BUCKET_UPLOADS_ADDRESSING:-path}"

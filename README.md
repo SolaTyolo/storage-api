@@ -70,7 +70,11 @@ Read-only calls also use `POST` + JSON so keys and tokens stay out of URLs and a
 | `MAX_EXPIRE_SEC` | Upper bound for client `expireSec` (default 86400, max 604800) |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated origins (default `*`) |
 | `MAX_BODY_BYTES` | Max JSON request body (default 1 MiB) |
-| `BUCKET_<NAME>_*` | Per-bucket config (`ENDPOINT`, `ACCESSKEY`, `SECRETKEY` required; optional `NAME`, `PUBLICENDPOINT`, `CDNDOMAIN`, `USESSL`, `REGION`, `ADDRESSING`, `MAXUPLOADBYTES`, `ALLOWEDCONTENTTYPES`) |
+| `ENV_FILE` | Optional `.env` path. If unset, `./.env` is loaded when present. Existing process env wins |
+| `CONFIG_FILE` | Optional YAML path ([config/buckets.yaml](config/buckets.yaml)). `${VAR}` / `${VAR:-default}` expand from the environment |
+| `BUCKET_<NAME>_*` | Per-bucket env when YAML has no `bucket` map (`ENDPOINT`, `ACCESSKEY`, `SECRETKEY` required; optional `NAME`, `PUBLICENDPOINT`, `CDNDOMAIN`, `USESSL`, `REGION`, `ADDRESSING`, `MAXUPLOADBYTES`, `ALLOWEDCONTENTTYPES`) |
+
+Load order: `.env` (fills unset keys) → YAML (`CONFIG_FILE`) → process environment overrides. Wrapped images can bake their own YAML and still inject secrets from Compose / `.env`.
 
 Buckets that set `cdnDomain` are assumed to be publicly readable; keep private data in a separate bucket (see [docs/architecture.md](docs/architecture.md#public-vs-private-buckets)).
 
@@ -96,7 +100,7 @@ Release Go module tag via Actions → **Release Go SDK** (creates `packages/go-s
 
 ## Gateway image (Tencent TCR)
 
-On push to `main`/`master` (gateway paths) or tag `gateway-v*`, GitHub Actions builds `docker/gateway/Dockerfile` and pushes to TCR.
+Image publish is manual: GitHub Actions → **Publish gateway image to TCR**. GitHub does not auto-release on tag. After the public `solat/obj-gateway` image is pushed, wrap it as `postship/storage-api` from befship-backend.
 
 Repo secrets: `TCR_USERNAME`, `TCR_PASSWORD`. Optional vars: `TCR_REGISTRY` (default `ccr.ccs.tencentyun.com`), `TCR_NAMESPACE` (default `solat`), `TCR_IMAGE_NAME` (default `obj-gateway`).
 
