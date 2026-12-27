@@ -72,7 +72,7 @@ Read-only calls also use `POST` + JSON so keys and tokens stay out of URLs and a
 | `MAX_BODY_BYTES` | Max JSON request body (default 1 MiB) |
 | `ENV_FILE` | Optional `.env` path. If unset, `./.env` is loaded when present. Existing process env wins |
 | `CONFIG_FILE` | Optional YAML path ([config/buckets.yaml](config/buckets.yaml)). `${VAR}` / `${VAR:-default}` expand from the environment |
-| `BUCKET_<NAME>_*` | Per-bucket env when YAML has no `bucket` map (`ENDPOINT`, `ACCESSKEY`, `SECRETKEY` required; optional `NAME`, `PUBLICENDPOINT`, `CDNDOMAIN`, `USESSL`, `REGION`, `ADDRESSING`, `MAXUPLOADBYTES`, `ALLOWEDCONTENTTYPES`) |
+| `BUCKET_<KEY>_*` | Per-bucket env when YAML has no `bucket` map. Clients use `<KEY>` (lowercased) as the public bucket id. `ENDPOINT`, `ACCESSKEY`, `SECRETKEY` required; optional `NAME` (storage bucket, default = key), `CDNDOMAIN`, `USESSL`, `REGION`, `ADDRESSING`, `MAXUPLOADBYTES`, `ALLOWEDCONTENTTYPES` |
 
 Load order: `.env` (fills unset keys) → YAML (`CONFIG_FILE`) → process environment overrides. Wrapped images can bake their own YAML and still inject secrets from Compose / `.env`.
 

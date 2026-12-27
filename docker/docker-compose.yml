@@ -73,21 +73,23 @@ services:
         GOSUMDB: ${GOSUMDB:-sum.golang.org}
     ports:
       - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       JWT_SECRET: dev-secret-xxx
       LISTEN_ADDR: ":8080"
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       # Dual source: omit CONFIG_FILE and use BUCKET_* env, or mount YAML:
       # CONFIG_FILE: /app/config/buckets.yaml
-      # endpoint = in-docker; publicEndpoint = browser-facing host for presigned URLs
+      # One S3 host for gateway calls and browser presign (SigV4 Host must match).
       BUCKET_UPLOADS_NAME: uploads
-      BUCKET_UPLOADS_ENDPOINT: http://rustfs:9000
-      BUCKET_UPLOADS_PUBLICENDPOINT: http://localhost:9000
+      BUCKET_UPLOADS_ENDPOINT: http://host.docker.internal:9000
       BUCKET_UPLOADS_ACCESSKEY: rustfsadmin
       BUCKET_UPLOADS_SECRETKEY: rustfsadmin
       BUCKET_UPLOADS_CDNDOMAIN: http://localhost:8081/uploads
       BUCKET_UPLOADS_USESSL: "false"
       BUCKET_UPLOADS_REGION: us-east-1
+      BUCKET_UPLOADS_ADDRESSING: path
     depends_on:
       rustfs:
         condition: service_healthy

@@ -21,14 +21,14 @@ const S3MaxPresignExpire = 7 * 24 * time.Hour
 //	    accessKey: ...
 //
 // Example: BUCKET_UPLOADS_ENDPOINT, BUCKET_UPLOADS_ACCESSKEY.
-// NAME defaults to lowercased KEY when omitted.
+// Clients route by KEY (the public bucket id). NAME is the underlying
+// S3/COS/RustFS bucket; it defaults to the lowercased KEY when omitted.
 //
-// Known fields (longest match wins): NAME, ENDPOINT, PUBLICENDPOINT, ACCESSKEY,
+// Known fields (longest match wins): NAME, ENDPOINT, ACCESSKEY,
 // SECRETKEY, CDNDOMAIN, USESSL, REGION, ADDRESSING, MAXUPLOADBYTES, ALLOWEDCONTENTTYPES.
 var bucketEnvFields = []string{
 	"ALLOWEDCONTENTTYPES",
 	"MAXUPLOADBYTES",
-	"PUBLICENDPOINT",
 	"CDNDOMAIN",
 	"ACCESSKEY",
 	"SECRETKEY",
@@ -41,21 +41,22 @@ var bucketEnvFields = []string{
 
 // BucketConfig describes one S3-compatible bucket endpoint.
 type BucketConfig struct {
+	// Key is the public bucket id clients send in API requests and JWTs
+	// (YAML map key, or the KEY in BUCKET_<KEY>_*).
+	Key string
+	// Name is the underlying S3/COS/RustFS bucket used when signing and calling storage.
 	Name string
-	// Endpoint is the internal S3 API URL used by the gateway (e.g. http://rustfs:9000).
-	Endpoint string
-	// PublicEndpoint is the browser-facing S3 host used when signing URLs (e.g. http://localhost:9000).
-	// SigV4 includes Host — must match what the browser calls. When empty, Endpoint is used.
-	PublicEndpoint string
-	AccessKey      string
-	SecretKey      string
-	CDNDomain      string
-	UseSSL         bool
-	Region         string
+	// Endpoint is the S3 API URL used for gateway calls and for signing browser URLs.
+	// SigV4 includes Host, so this must be reachable by both the gateway and the client.
+	Endpoint  string
+	AccessKey string
+	SecretKey string
+	CDNDomain string
+	UseSSL    bool
+	Region    string
 	// Addressing selects URL style: "auto" (default), "path", or "virtual".
-	// Tencent COS requires virtual-hosted URLs. Auto enables virtual for *.myqcloud.com.
-	// Endpoint must be the regional host (cos.ap-shanghai.myqcloud.com), not <bucket>.cos.…
-	// With virtual style, Name becomes the subdomain host — it is NOT appended to the object path.
+	// Set "virtual" in YAML/env when the storage endpoint requires virtual-hosted URLs.
+	// With virtual style, Name (the storage bucket) becomes the subdomain host — it is NOT appended to the object path.
 	Addressing string
 	// MaxUploadBytes caps object size for presigned PUT and multipart uploads (0 = unlimited).
 	// When set, clients must declare the upload size so it can be signed into the URL.
@@ -143,10 +144,11 @@ func Load() (*Config, error) {
 	cfg.Buckets = buckets
 	for i := range cfg.Buckets {
 		b := &cfg.Buckets[i]
-		if _, dup := cfg.BucketByName[b.Name]; dup {
-			return nil, fmt.Errorf("bucket %q is configured more than once", b.Name)
+		id := b.PublicID()
+		if _, dup := cfg.BucketByName[id]; dup {
+			return nil, fmt.Errorf("bucket %q is configured more than once", id)
 		}
-		cfg.BucketByName[b.Name] = *b
+		cfg.BucketByName[id] = *b
 	}
 	return cfg, nil
 }
@@ -267,14 +269,15 @@ func parseBucketEnvKey(envKey string) (bucketKey, field string, ok bool) {
 
 func bucketFromEnvGroup(key string, fields map[string]string) (BucketConfig, error) {
 	prefix := "BUCKET_" + key
+	publicKey := strings.ToLower(key)
 	name := strings.TrimSpace(fields["NAME"])
 	if name == "" {
-		name = strings.ToLower(key)
+		name = publicKey
 	}
 	b := BucketConfig{
+		Key:                 publicKey,
 		Name:                name,
 		Endpoint:            strings.TrimSpace(fields["ENDPOINT"]),
-		PublicEndpoint:      strings.TrimSpace(fields["PUBLICENDPOINT"]),
 		AccessKey:           strings.TrimSpace(fields["ACCESSKEY"]),
 		SecretKey:           strings.TrimSpace(fields["SECRETKEY"]),
 		CDNDomain:           strings.TrimSpace(fields["CDNDOMAIN"]),
@@ -312,21 +315,8 @@ func validateBucket(prefix string, b *BucketConfig) error {
 	if err := validateEndpoint(b.Endpoint); err != nil {
 		return fmt.Errorf("%s_ENDPOINT: %w", prefix, err)
 	}
-	if b.PublicEndpoint != "" {
-		if err := validateEndpoint(b.PublicEndpoint); err != nil {
-			return fmt.Errorf("%s_PUBLICENDPOINT: %w", prefix, err)
-		}
-	}
 	if err := validateAddressing(b.Addressing); err != nil {
 		return fmt.Errorf("%s_ADDRESSING: %w", prefix, err)
-	}
-	if err := rejectCOSBucketHost(b.Endpoint); err != nil {
-		return fmt.Errorf("%s_ENDPOINT: %w", prefix, err)
-	}
-	if b.PublicEndpoint != "" {
-		if err := rejectCOSBucketHost(b.PublicEndpoint); err != nil {
-			return fmt.Errorf("%s_PUBLICENDPOINT: %w", prefix, err)
-		}
 	}
 	if b.Region == "" {
 		b.Region = "us-east-1"
@@ -334,22 +324,37 @@ func validateBucket(prefix string, b *BucketConfig) error {
 	return nil
 }
 
-// GetBucket returns bucket config by name.
-func (c *Config) GetBucket(name string) (BucketConfig, bool) {
-	b, ok := c.BucketByName[name]
+// PublicID is the client-facing bucket id (YAML / env KEY).
+func (b BucketConfig) PublicID() string {
+	if k := strings.TrimSpace(b.Key); k != "" {
+		return k
+	}
+	return strings.TrimSpace(b.Name)
+}
+
+// StorageName is the underlying S3/COS/RustFS bucket.
+func (b BucketConfig) StorageName() string {
+	if n := strings.TrimSpace(b.Name); n != "" {
+		return n
+	}
+	return b.PublicID()
+}
+
+// GetBucket returns bucket config by public key.
+func (c *Config) GetBucket(key string) (BucketConfig, bool) {
+	b, ok := c.BucketByName[key]
 	return b, ok
 }
 
 // UseVirtualHost reports whether requests should use bucket.endpoint/key style.
 // Name is placed in the hostname, never as a path prefix of the object key.
+// Addressing is taken from YAML/env; empty and "auto" leave bucket lookup to the S3 client.
 func (b BucketConfig) UseVirtualHost() bool {
 	switch strings.ToLower(strings.TrimSpace(b.Addressing)) {
-	case "path":
-		return false
 	case "virtual", "dns", "virtual-hosted":
 		return true
 	default:
-		return isTencentCOSEndpoint(b.Endpoint) || isTencentCOSEndpoint(b.PublicEndpoint)
+		return false
 	}
 }
 
@@ -403,44 +408,6 @@ func validateAddressing(v string) error {
 	default:
 		return fmt.Errorf("addressing must be auto, path, or virtual (got %q)", v)
 	}
-}
-
-// rejectCOSBucketHost rejects endpoints like <bucket>.cos.<region>.myqcloud.com.
-// Those already include the bucket; combining them with Name duplicates the bucket in the key path.
-func rejectCOSBucketHost(raw string) error {
-	host := strings.ToLower(endpointHost(raw))
-	if host == "" || !isTencentCOSEndpoint(raw) {
-		return nil
-	}
-	// Regional OK: cos.ap-shanghai.myqcloud.com
-	// Bucket virtual host NOT OK: develop-xxx.cos.ap-shanghai.myqcloud.com
-	if strings.HasPrefix(host, "cos.") {
-		return nil
-	}
-	if strings.Contains(host, ".cos.") {
-		return fmt.Errorf("use the regional COS endpoint (e.g. https://cos.ap-shanghai.myqcloud.com), not the bucket virtual host %q", host)
-	}
-	return nil
-}
-
-func isTencentCOSEndpoint(raw string) bool {
-	host := strings.ToLower(endpointHost(raw))
-	return strings.Contains(host, ".myqcloud.com") || strings.Contains(host, ".tencentcos.cn")
-}
-
-func endpointHost(raw string) string {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return ""
-	}
-	if !strings.Contains(s, "://") {
-		s = "https://" + s
-	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return ""
-	}
-	return u.Host
 }
 
 func envInt(key string, def int) (int, error) {

@@ -59,12 +59,13 @@ docs/                             # architecture, OpenAPI, SDK usage
 3. **Adapter isolation** — handlers use `adapter.ObjectAdapter` via registry; do not hardcode one S3 client in handlers.
 4. **minio-go** — domestic clouds via S3-compatible mode; force ContentType on PresignPut.
 5. **English** in code comments and docs; Chinese only in `README.zh-CN.md`.
-6. **Docker playground** uses RustFS; set `publicEndpoint` so browser presigned URLs use localhost, while `endpoint` stays the in-compose hostname.
+6. **Docker playground** uses RustFS; set `endpoint` to a host both the gateway and the browser can reach (for example `http://host.docker.internal:9000`) so SigV4 Host matches the client PUT/GET.
 
 ## Code conventions
 
 - Errors: JSON `{"error","message"}`.
-- Auth: `Authorization: Bearer` JWT (HS256, `exp` required); claims `bucket`, `allowedPrefixes` (directory boundaries), `scopes` (`read`/`write`), `role`.
+- Auth: `Authorization: Bearer` JWT (HS256, `exp` required); claims `bucket` (public YAML/env key), `allowedPrefixes` (directory boundaries), `scopes` (`read`/`write`), `role`.
+- Bucket routing uses the public key; `name` is the underlying S3/COS/RustFS bucket.
 - Handlers: use the generic `handle(h, fn)` helper and return errors; adapters wrap storage errors with `adapter.Err*` kinds for HTTP mapping.
 - New routes: register under `/api/v1` in `packages/gateway/internal/handler`.
 - Minimal diffs; match existing chi patterns.

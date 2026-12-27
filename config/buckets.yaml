@@ -1,6 +1,9 @@
 # Optional gateway config. Point CONFIG_FILE at this file, or keep using
 # BUCKET_<KEY>_* environment variables when CONFIG_FILE is unset.
 #
+# YAML map key is the public bucket id clients send in API requests and JWTs.
+# `name` is the underlying S3/COS/RustFS bucket (defaults to the map key).
+#
 # ${VAR} and ${VAR:-default} expand from the process environment / .env.
 # Secrets should stay in env, not in a committed file.
 
@@ -15,7 +18,6 @@ bucket:
   uploads:
     name: "${BUCKET_UPLOADS_NAME:-uploads}"
     endpoint: "${BUCKET_UPLOADS_ENDPOINT:-http://localhost:9000}"
-    publicEndpoint: "${BUCKET_UPLOADS_PUBLICENDPOINT:-http://localhost:9000}"
     accessKey: "${BUCKET_UPLOADS_ACCESSKEY}"
     secretKey: "${BUCKET_UPLOADS_SECRETKEY}"
     cdnDomain: "${BUCKET_UPLOADS_CDNDOMAIN:-http://localhost:8081/uploads}"

@@ -17,11 +17,10 @@ import (
 
 // MinioAdapter implements ObjectAdapter via minio-go (S3-compatible).
 type MinioAdapter struct {
-	client         *minio.Client // internal endpoint (gateway → storage)
-	core           *minio.Core
-	presign        *minio.Client // public endpoint for SigV4 (browser host must match signature)
-	cdnDomain      string
-	publicEndpoint string
+	client    *minio.Client
+	core      *minio.Core
+	cdnDomain string
+	s3Bucket  string // underlying storage bucket (BucketConfig.Name)
 }
 
 // NewMinioAdapter builds an adapter for one bucket config.
@@ -29,27 +28,14 @@ func NewMinioAdapter(cfg config.BucketConfig) (*MinioAdapter, error) {
 	lookup := bucketLookup(cfg)
 	client, err := newMinioClient(cfg.Endpoint, cfg.AccessKey, cfg.SecretKey, cfg.UseSSL, cfg.Region, lookup)
 	if err != nil {
-		return nil, fmt.Errorf("minio client for %q: %w", cfg.Name, err)
-	}
-
-	presign := client
-	if pe := strings.TrimSpace(cfg.PublicEndpoint); pe != "" {
-		presignSSL := cfg.UseSSL
-		if u, err := url.Parse(pe); err == nil && u.Scheme != "" {
-			presignSSL = u.Scheme == "https"
-		}
-		presign, err = newMinioClient(pe, cfg.AccessKey, cfg.SecretKey, presignSSL, cfg.Region, lookup)
-		if err != nil {
-			return nil, fmt.Errorf("presign client for %q: %w", cfg.Name, err)
-		}
+		return nil, fmt.Errorf("minio client for %q: %w", cfg.PublicID(), err)
 	}
 
 	return &MinioAdapter{
-		client:         client,
-		core:           &minio.Core{Client: client},
-		presign:        presign,
-		cdnDomain:      strings.TrimRight(cfg.CDNDomain, "/"),
-		publicEndpoint: strings.TrimRight(cfg.PublicEndpoint, "/"),
+		client:    client,
+		core:      &minio.Core{Client: client},
+		cdnDomain: strings.TrimRight(cfg.CDNDomain, "/"),
+		s3Bucket:  cfg.StorageName(),
 	}, nil
 }
 
@@ -116,8 +102,7 @@ func (a *MinioAdapter) PresignPut(ctx context.Context, bucket, key, contentType 
 	for k, v := range normalizeMeta(meta) {
 		headers.Set("x-amz-meta-"+k, v)
 	}
-	// Sign with the browser-facing host so Host in SigV4 matches the request.
-	u, err := a.presign.PresignHeader(ctx, http.MethodPut, bucket, key, expiry, nil, headers)
+	u, err := a.client.PresignHeader(ctx, http.MethodPut, a.s3Bucket, key, expiry, nil, headers)
 	if err != nil {
 		return "", wrapErr("presign put", err)
 	}
@@ -128,7 +113,7 @@ func (a *MinioAdapter) CreateMultipart(ctx context.Context, bucket, key, content
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
-	uploadID, err := a.core.NewMultipartUpload(ctx, bucket, key, minio.PutObjectOptions{
+	uploadID, err := a.core.NewMultipartUpload(ctx, a.s3Bucket, key, minio.PutObjectOptions{
 		ContentType:  contentType,
 		UserMetadata: normalizeMeta(meta),
 	})
@@ -139,7 +124,7 @@ func (a *MinioAdapter) CreateMultipart(ctx context.Context, bucket, key, content
 }
 
 func (a *MinioAdapter) PresignUploadPart(ctx context.Context, bucket, key, uploadID string, partNumber int, expiry time.Duration) (string, error) {
-	u, err := a.presign.Presign(ctx, http.MethodPut, bucket, key, expiry, url.Values{
+	u, err := a.client.Presign(ctx, http.MethodPut, a.s3Bucket, key, expiry, url.Values{
 		"uploadId":   []string{uploadID},
 		"partNumber": []string{strconv.Itoa(partNumber)},
 	})
@@ -157,7 +142,7 @@ func (a *MinioAdapter) CompleteMultipart(ctx context.Context, bucket, key, uploa
 			ETag:       strings.Trim(p.ETag, `"`),
 		})
 	}
-	info, err := a.core.CompleteMultipartUpload(ctx, bucket, key, uploadID, complete, minio.PutObjectOptions{})
+	info, err := a.core.CompleteMultipartUpload(ctx, a.s3Bucket, key, uploadID, complete, minio.PutObjectOptions{})
 	if err != nil {
 		return "", wrapErr("complete multipart", err)
 	}
@@ -165,14 +150,14 @@ func (a *MinioAdapter) CompleteMultipart(ctx context.Context, bucket, key, uploa
 }
 
 func (a *MinioAdapter) AbortMultipart(ctx context.Context, bucket, key, uploadID string) error {
-	if err := a.core.AbortMultipartUpload(ctx, bucket, key, uploadID); err != nil {
+	if err := a.core.AbortMultipartUpload(ctx, a.s3Bucket, key, uploadID); err != nil {
 		return wrapErr("abort multipart", err)
 	}
 	return nil
 }
 
 func (a *MinioAdapter) PresignGet(ctx context.Context, bucket, key string, expiry time.Duration) (string, error) {
-	u, err := a.presign.PresignedGetObject(ctx, bucket, key, expiry, nil)
+	u, err := a.client.PresignedGetObject(ctx, a.s3Bucket, key, expiry, nil)
 	if err != nil {
 		return "", wrapErr("presign get", err)
 	}
@@ -180,7 +165,7 @@ func (a *MinioAdapter) PresignGet(ctx context.Context, bucket, key string, expir
 }
 
 func (a *MinioAdapter) HeadObject(ctx context.Context, bucket, key string) (*ObjectInfo, error) {
-	info, err := a.client.StatObject(ctx, bucket, key, minio.StatObjectOptions{})
+	info, err := a.client.StatObject(ctx, a.s3Bucket, key, minio.StatObjectOptions{})
 	if err != nil {
 		return nil, wrapErr("head object", err)
 	}
@@ -204,7 +189,7 @@ func (a *MinioAdapter) ListObjects(ctx context.Context, bucket, prefix, delimite
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
-	res, err := a.core.ListObjectsV2(bucket, prefix, "", continuationToken, delimiter, maxKeys)
+	res, err := a.core.ListObjectsV2(a.s3Bucket, prefix, "", continuationToken, delimiter, maxKeys)
 	if err != nil {
 		return nil, wrapErr("list objects", err)
 	}
@@ -233,15 +218,15 @@ func (a *MinioAdapter) ListObjects(ctx context.Context, bucket, prefix, delimite
 }
 
 func (a *MinioAdapter) DeleteObject(ctx context.Context, bucket, key string) error {
-	if err := a.client.RemoveObject(ctx, bucket, key, minio.RemoveObjectOptions{}); err != nil {
+	if err := a.client.RemoveObject(ctx, a.s3Bucket, key, minio.RemoveObjectOptions{}); err != nil {
 		return wrapErr("delete object", err)
 	}
 	return nil
 }
 
 func (a *MinioAdapter) CopyObject(ctx context.Context, bucket, srcKey, destKey string) error {
-	src := minio.CopySrcOptions{Bucket: bucket, Object: srcKey}
-	dst := minio.CopyDestOptions{Bucket: bucket, Object: destKey}
+	src := minio.CopySrcOptions{Bucket: a.s3Bucket, Object: srcKey}
+	dst := minio.CopyDestOptions{Bucket: a.s3Bucket, Object: destKey}
 	if _, err := a.client.CopyObject(ctx, dst, src); err != nil {
 		return wrapErr("copy object", err)
 	}
@@ -249,12 +234,12 @@ func (a *MinioAdapter) CopyObject(ctx context.Context, bucket, srcKey, destKey s
 }
 
 func (a *MinioAdapter) Ping(ctx context.Context, bucket string) error {
-	ok, err := a.client.BucketExists(ctx, bucket)
+	ok, err := a.client.BucketExists(ctx, a.s3Bucket)
 	if err != nil {
 		return wrapErr("bucket exists", err)
 	}
 	if !ok {
-		return fmt.Errorf("bucket %q: %w", bucket, ErrNotFound)
+		return fmt.Errorf("bucket %q: %w", a.s3Bucket, ErrNotFound)
 	}
 	return nil
 }

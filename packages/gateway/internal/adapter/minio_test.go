@@ -12,14 +12,13 @@ import (
 	"github.com/minio/minio-go/v7"
 )
 
-func TestPresignUsesPublicEndpointHost(t *testing.T) {
+func TestPresignUsesEndpointHost(t *testing.T) {
 	ad, err := NewMinioAdapter(config.BucketConfig{
-		Name:           "uploads",
-		Endpoint:       "http://rustfs:9000",
-		PublicEndpoint: "http://localhost:9000",
-		AccessKey:      "rustfsadmin",
-		SecretKey:      "rustfsadmin",
-		Region:         "us-east-1",
+		Name:      "uploads",
+		Endpoint:  "http://localhost:9000",
+		AccessKey: "rustfsadmin",
+		SecretKey: "rustfsadmin",
+		Region:    "us-east-1",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +32,7 @@ func TestPresignUsesPublicEndpointHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	if u.Host != "localhost:9000" {
-		t.Fatalf("presign host = %q, want localhost:9000 (must match browser; do not rewrite after signing)", u.Host)
+		t.Fatalf("presign host = %q, want localhost:9000 (SigV4 Host must match the client)", u.Host)
 	}
 	if !strings.Contains(raw, "X-Amz-Signature=") {
 		t.Fatalf("missing signature: %s", raw)
@@ -42,17 +41,18 @@ func TestPresignUsesPublicEndpointHost(t *testing.T) {
 
 func TestCOSUsesVirtualHostedPresign(t *testing.T) {
 	ad, err := NewMinioAdapter(config.BucketConfig{
-		Name:           "develop-1490074736",
-		Endpoint:       "https://cos.ap-shanghai.myqcloud.com",
-		PublicEndpoint: "https://cos.ap-shanghai.myqcloud.com",
-		AccessKey:      "AKIDtest",
-		SecretKey:      "secret",
-		Region:         "ap-shanghai",
+		Key:        "develop",
+		Name:       "develop-1490074736",
+		Endpoint:   "https://cos.ap-shanghai.myqcloud.com",
+		AccessKey:  "AKIDtest",
+		SecretKey:  "secret",
+		Region:     "ap-shanghai",
+		Addressing: "virtual",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := ad.PresignPut(context.Background(), "develop-1490074736", "demo/a.png", "image/png", 10, nil, time.Minute)
+	raw, err := ad.PresignPut(context.Background(), "develop", "demo/a.png", "image/png", 10, nil, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}

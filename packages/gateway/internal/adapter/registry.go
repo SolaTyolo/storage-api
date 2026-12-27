@@ -7,7 +7,7 @@ import (
 	"github.com/SolaTyolo/storage-api/internal/config"
 )
 
-// Registry maps bucket name → ObjectAdapter.
+// Registry maps public bucket key → ObjectAdapter.
 type Registry struct {
 	adapters map[string]ObjectAdapter
 }
@@ -20,7 +20,7 @@ func NewRegistry(cfg *config.Config) (*Registry, error) {
 		if err != nil {
 			return nil, err
 		}
-		adapters[b.Name] = ad
+		adapters[b.PublicID()] = ad
 	}
 	return NewRegistryFrom(adapters), nil
 }
@@ -30,7 +30,7 @@ func NewRegistryFrom(adapters map[string]ObjectAdapter) *Registry {
 	return &Registry{adapters: adapters}
 }
 
-// Get returns the adapter for a bucket name.
+// Get returns the adapter for a public bucket key.
 func (r *Registry) Get(bucket string) (ObjectAdapter, error) {
 	ad, ok := r.adapters[bucket]
 	if !ok {
@@ -39,7 +39,7 @@ func (r *Registry) Get(bucket string) (ObjectAdapter, error) {
 	return ad, nil
 }
 
-// Buckets returns configured bucket names in sorted order.
+// Buckets returns configured public bucket keys in sorted order.
 func (r *Registry) Buckets() []string {
 	names := make([]string, 0, len(r.adapters))
 	for name := range r.adapters {

@@ -28,7 +28,6 @@ type fileConfig struct {
 type fileBucket struct {
 	Name                *string        `yaml:"name"`
 	Endpoint            *string        `yaml:"endpoint"`
-	PublicEndpoint      *string        `yaml:"publicEndpoint"`
 	AccessKey           *string        `yaml:"accessKey"`
 	SecretKey           *string        `yaml:"secretKey"`
 	CDNDomain           *string        `yaml:"cdnDomain"`
@@ -144,15 +143,13 @@ func bucketsFromYAML(fc *fileConfig) ([]BucketConfig, error) {
 	for _, key := range keys {
 		fb := fc.Bucket[key]
 		envKey := bucketEnvKey(key)
-		b := BucketConfig{Name: strings.ToLower(envKey)}
+		publicKey := strings.TrimSpace(key)
+		b := BucketConfig{Key: publicKey, Name: publicKey}
 		if fb.Name != nil && strings.TrimSpace(*fb.Name) != "" {
 			b.Name = strings.TrimSpace(*fb.Name)
 		}
 		if fb.Endpoint != nil {
 			b.Endpoint = strings.TrimSpace(*fb.Endpoint)
-		}
-		if fb.PublicEndpoint != nil {
-			b.PublicEndpoint = strings.TrimSpace(*fb.PublicEndpoint)
 		}
 		if fb.AccessKey != nil {
 			b.AccessKey = strings.TrimSpace(*fb.AccessKey)
@@ -200,9 +197,6 @@ func overlayBucketFromEnv(key string, b *BucketConfig) error {
 	}
 	if v := strings.TrimSpace(os.Getenv(prefix + "_ENDPOINT")); v != "" {
 		b.Endpoint = v
-	}
-	if v := strings.TrimSpace(os.Getenv(prefix + "_PUBLICENDPOINT")); v != "" {
-		b.PublicEndpoint = v
 	}
 	if v := strings.TrimSpace(os.Getenv(prefix + "_ACCESSKEY")); v != "" {
 		b.AccessKey = v

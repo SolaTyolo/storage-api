@@ -4,10 +4,10 @@
 
 1. **Gateway does not receive file streams**: PUT / multipart binary goes from the browser directly to object storage; the gateway only issues presigned URLs.
 2. **No separate metadata database**: custom business metadata lives in S3 `x-amz-meta-*` headers; size / content-type / etag come from `HeadObject`.
-3. **Native S3 semantics**: API aligns with PutObject / MultipartUpload; resource id is `bucket + key`.
+3. **Native S3 semantics**: API aligns with PutObject / MultipartUpload; resource id is `bucket + key`. The API `bucket` is the public config key (YAML map key). Gateway maps it to the underlying storage `name` when signing.
 4. **No AK/SK on the frontend**: cloud credentials stay in the Go gateway; clients authenticate with JWT and request presigned URLs.
 5. **Multi-vendor adapter**: unified `minio-go` client; domestic clouds use S3-compatible mode.
-6. **Dev / prod parity**: RustFS + Nginx (dev CDN) + playground locally; switch bucket config to OSS/COS in production without frontend changes. Use `endpoint` for in-cluster API calls and `publicEndpoint` when **signing** browser URLs (SigV4 Host must match the browser host — do not rewrite after signing).
+6. **Dev / prod parity**: RustFS + Nginx (dev CDN) + playground locally; switch bucket config to OSS/COS in production without frontend changes. `endpoint` is the single S3 host for gateway calls and for **signing** browser URLs (SigV4 Host must match the client host — do not rewrite after signing).
 
 ## Data flow
 
@@ -66,6 +66,8 @@ Adapters wrap storage errors with `adapter.ErrNotFound`, `ErrInvalid`, `ErrAcces
 ## Configuration sources
 
 Gateway loads, in order: optional `.env` (`ENV_FILE` or `./.env`, existing env wins), optional YAML (`CONFIG_FILE`), then process environment overrides. Buckets come from YAML `bucket:` when that map is present, otherwise from `BUCKET_<KEY>_*`. YAML strings expand `${VAR}` and `${VAR:-default}`.
+
+Clients, JWT `bucket` claims, and registry lookup all use the public key. `name` is only the storage bucket passed to S3.
 
 ## Operations
 

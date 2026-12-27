@@ -50,7 +50,7 @@ docs/                  架构、OpenAPI、SDK 文档
 | `MAX_BODY_BYTES` | JSON 请求体上限（默认 1 MiB） |
 | `ENV_FILE` | 可选 `.env` 路径；未设置时若存在 `./.env` 则加载。已有进程环境变量优先 |
 | `CONFIG_FILE` | 可选 YAML（见 [config/buckets.yaml](config/buckets.yaml)）。`${VAR}` / `${VAR:-default}` 从环境展开 |
-| `BUCKET_<NAME>_*` | YAML 未声明 `bucket` 时按桶拆分的环境变量（必填 `ENDPOINT` / `ACCESSKEY` / `SECRETKEY`；可选 `NAME`、`PUBLICENDPOINT`、`CDNDOMAIN`、`USESSL`、`REGION`、`ADDRESSING`、`MAXUPLOADBYTES`、`ALLOWEDCONTENTTYPES`） |
+| `BUCKET_<KEY>_*` | YAML 未声明 `bucket` 时按桶拆分的环境变量。对外 bucket id 用 `<KEY>`（小写）。必填 `ENDPOINT` / `ACCESSKEY` / `SECRETKEY`；可选 `NAME`（底层存储桶，默认等于 key）、`CDNDOMAIN`、`USESSL`、`REGION`、`ADDRESSING`、`MAXUPLOADBYTES`、`ALLOWEDCONTENTTYPES` |
 
 加载顺序：`.env`（只补未设置的键）→ YAML（`CONFIG_FILE`）→ 进程环境变量覆盖。包装镜像可以自带 YAML，密钥仍由 Compose / `.env` 注入。
 

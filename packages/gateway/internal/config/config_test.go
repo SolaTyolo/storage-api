@@ -61,7 +61,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Buckets) != 1 || cfg.Buckets[0].Name != "uploads" {
+	if len(cfg.Buckets) != 1 || cfg.Buckets[0].Key != "uploads" || cfg.Buckets[0].Name != "uploads" {
 		t.Fatalf("unexpected buckets: %+v", cfg.Buckets)
 	}
 	if _, ok := cfg.GetBucket("uploads"); !ok {
@@ -123,16 +123,6 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"bad int":         {"DEFAULT_EXPIRE_SEC": "abc"},
 		"default > max":   {"DEFAULT_EXPIRE_SEC": "7200", "MAX_EXPIRE_SEC": "3600"},
 		"max over s3 cap": {"MAX_EXPIRE_SEC": "999999999"},
-		"duplicate bucket": {
-			"BUCKET_A_NAME":      "u",
-			"BUCKET_A_ENDPOINT":  "http://a:9000",
-			"BUCKET_A_ACCESSKEY": "a",
-			"BUCKET_A_SECRETKEY": "b",
-			"BUCKET_B_NAME":      "u",
-			"BUCKET_B_ENDPOINT":  "http://b:9000",
-			"BUCKET_B_ACCESSKEY": "a",
-			"BUCKET_B_SECRETKEY": "b",
-		},
 		"endpoint with path": {
 			"BUCKET_UPLOADS_ENDPOINT": "http://a:9000/s3",
 		},
@@ -158,27 +148,15 @@ func TestUseVirtualHost(t *testing.T) {
 		want bool
 	}{
 		{BucketConfig{Endpoint: "http://rustfs:9000"}, false},
-		{BucketConfig{Endpoint: "https://cos.ap-shanghai.myqcloud.com"}, true},
+		{BucketConfig{Endpoint: "https://cos.ap-shanghai.myqcloud.com"}, false},
 		{BucketConfig{Endpoint: "https://cos.ap-shanghai.myqcloud.com", Addressing: "path"}, false},
+		{BucketConfig{Endpoint: "https://cos.ap-shanghai.myqcloud.com", Addressing: "virtual"}, true},
 		{BucketConfig{Endpoint: "http://rustfs:9000", Addressing: "virtual"}, true},
 	}
 	for _, tc := range cases {
 		if got := tc.cfg.UseVirtualHost(); got != tc.want {
 			t.Errorf("%+v UseVirtualHost=%v want %v", tc.cfg, got, tc.want)
 		}
-	}
-}
-
-func TestRejectCOSBucketHost(t *testing.T) {
-	isolateConfigEnv(t)
-	t.Setenv("JWT_SECRET", "secret")
-	t.Setenv("BUCKET_APP_ENDPOINT", "https://develop-1490074736.cos.ap-shanghai.myqcloud.com")
-	t.Setenv("BUCKET_APP_ACCESSKEY", "a")
-	t.Setenv("BUCKET_APP_SECRETKEY", "b")
-	t.Setenv("BUCKET_APP_USESSL", "true")
-	t.Setenv("BUCKET_APP_REGION", "ap-shanghai")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "regional COS endpoint") {
-		t.Fatalf("expected regional COS endpoint error, got %v", err)
 	}
 }
 
@@ -202,8 +180,8 @@ func TestContentTypeAllowed(t *testing.T) {
 }
 
 func TestParseBucketEnvKey(t *testing.T) {
-	key, field, ok := parseBucketEnvKey("BUCKET_UPLOADS_PUBLICENDPOINT")
-	if !ok || key != "UPLOADS" || field != "PUBLICENDPOINT" {
+	key, field, ok := parseBucketEnvKey("BUCKET_UPLOADS_ENDPOINT")
+	if !ok || key != "UPLOADS" || field != "ENDPOINT" {
 		t.Fatalf("got %q %q %v", key, field, ok)
 	}
 	key, field, ok = parseBucketEnvKey("BUCKET_MY_BUCKET_ACCESSKEY")
@@ -225,7 +203,6 @@ defaultExpireSec: 120
 bucket:
   uploads:
     endpoint: http://localhost:9000
-    publicEndpoint: http://localhost:9000
     accessKey: yaml-ak
     secretKey: yaml-sk
     cdnDomain: http://cdn/uploads
@@ -249,6 +226,45 @@ bucket:
 	b, ok := cfg.GetBucket("uploads")
 	if !ok || b.AccessKey != "yaml-ak" || b.SecretKey != "yaml-sk" {
 		t.Fatalf("bucket: %+v ok=%v", b, ok)
+	}
+	if b.Key != "uploads" || b.Name != "uploads" {
+		t.Fatalf("default key/name: %+v", b)
+	}
+}
+
+func TestYAMLRoutesByKeyNotStorageName(t *testing.T) {
+	isolateConfigEnv(t)
+	t.Setenv("JWT_SECRET", "secret")
+	path := filepath.Join(t.TempDir(), "buckets.yaml")
+	content := `
+jwtSecret: ${JWT_SECRET}
+bucket:
+  develop:
+    name: develop-1490074736
+    endpoint: https://cos.ap-shanghai.myqcloud.com
+    accessKey: ak
+    secretKey: sk
+    region: ap-shanghai
+    addressing: virtual
+    useSSL: true
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CONFIG_FILE", path)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, ok := cfg.GetBucket("develop")
+	if !ok {
+		t.Fatal("missing public key develop")
+	}
+	if b.Key != "develop" || b.Name != "develop-1490074736" {
+		t.Fatalf("bucket: %+v", b)
+	}
+	if _, ok := cfg.GetBucket("develop-1490074736"); ok {
+		t.Fatal("storage name must not be a public lookup key")
 	}
 }
 
