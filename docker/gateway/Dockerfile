@@ -10,9 +10,10 @@ ARG TARGETARCH
 ARG VERSION=dev
 ENV GOPROXY=${GOPROXY} GOSUMDB=${GOSUMDB}
 WORKDIR /src
-COPY packages/gateway/go.mod packages/gateway/go.sum ./
+COPY go.mod go.sum ./
 RUN go mod download
-COPY packages/gateway/ ./
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /gateway ./cmd/gateway
 

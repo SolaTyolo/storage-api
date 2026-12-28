@@ -24,11 +24,4 @@ Thumbs.db
 
 # Go
 bin/
-packages/gateway/gateway
-
-# Node / SDK / playground
-packages/sdk/node_modules/
-packages/sdk/dist/
-packages/playground/node_modules/
-packages/playground/dist/
-*.tgz
+/gateway

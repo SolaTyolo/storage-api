@@ -11,8 +11,15 @@ listenAddr: "${LISTEN_ADDR:-:8080}"
 jwtSecret: "${JWT_SECRET}"
 defaultExpireSec: 900
 maxExpireSec: 86400
-corsAllowedOrigins: "${CORS_ALLOWED_ORIGINS:-http://localhost:5173}"
+corsAllowedOrigins: "${CORS_ALLOWED_ORIGINS:-*}"
 maxBodyBytes: 1048576
+
+# Enable the S3-compatible API. Omit credentials (or leave keys empty) to keep it off.
+s3:
+  # domain: localhost
+  credentials:
+    - accessKey: "${S3_ACCESS_KEY:-}"
+      secretKey: "${S3_SECRET_KEY:-}"
 
 bucket:
   uploads:

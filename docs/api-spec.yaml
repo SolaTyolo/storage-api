@@ -3,7 +3,9 @@ info:
   title: Obj Gateway API
   version: 0.3.0
   description: |
-    Presigned URL gateway for S3-compatible object storage.
+    JSON control API of the object-storage gateway. The same process also
+    serves an S3-compatible API on the gateway root (SigV4); that surface is
+    not described by this OpenAPI document.
 
     All endpoints are `POST` with a JSON body (including read-only ones such as
     `/object/head` and `/object/list`). This keeps bucket/key/token out of URLs
