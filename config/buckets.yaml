@@ -3,6 +3,8 @@
 #
 # YAML map key is the public bucket id clients send in API requests and JWTs.
 # `name` is the underlying S3/COS/RustFS bucket (defaults to the map key).
+# Gateway → storage always uses virtual-hosted URLs: {name}.{endpoint-host}/{key}.
+# endpoint must be a DNS name (not an IP). Local RustFS needs RUSTFS_SERVER_DOMAINS.
 #
 # ${VAR} and ${VAR:-default} expand from the process environment / .env.
 # Secrets should stay in env, not in a committed file.
@@ -27,7 +29,5 @@ bucket:
     endpoint: "${BUCKET_UPLOADS_ENDPOINT:-http://localhost:9000}"
     accessKey: "${BUCKET_UPLOADS_ACCESSKEY}"
     secretKey: "${BUCKET_UPLOADS_SECRETKEY}"
-    cdnDomain: "${BUCKET_UPLOADS_CDNDOMAIN:-http://localhost:8081/uploads}"
     useSSL: "${BUCKET_UPLOADS_USESSL:-false}"
     region: "${BUCKET_UPLOADS_REGION:-us-east-1}"
-    addressing: "${BUCKET_UPLOADS_ADDRESSING:-path}"

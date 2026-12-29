@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"sort"
@@ -25,14 +26,12 @@ const S3MaxPresignExpire = 7 * 24 * time.Hour
 // S3/COS/RustFS bucket; it defaults to the lowercased KEY when omitted.
 //
 // Known fields (longest match wins): NAME, ENDPOINT, ACCESSKEY,
-// SECRETKEY, CDNDOMAIN, USESSL, REGION, ADDRESSING, MAXUPLOADBYTES, ALLOWEDCONTENTTYPES.
+// SECRETKEY, USESSL, REGION, MAXUPLOADBYTES, ALLOWEDCONTENTTYPES.
 var bucketEnvFields = []string{
 	"ALLOWEDCONTENTTYPES",
 	"MAXUPLOADBYTES",
-	"CDNDOMAIN",
 	"ACCESSKEY",
 	"SECRETKEY",
-	"ADDRESSING",
 	"ENDPOINT",
 	"USESSL",
 	"REGION",
@@ -46,18 +45,14 @@ type BucketConfig struct {
 	Key string
 	// Name is the underlying S3/COS/RustFS bucket used when signing and calling storage.
 	Name string
-	// Endpoint is the S3 API URL used for gateway calls and for signing browser URLs.
-	// SigV4 includes Host, so this must be reachable by both the gateway and the client.
+	// Endpoint is the parent S3 API host used for gateway calls and for signing browser URLs.
+	// Requests are virtual-hosted: Name is the subdomain, never a path prefix of the object key.
+	// SigV4 includes Host ({Name}.{endpoint host}), so both the gateway and the client must resolve it.
 	Endpoint  string
 	AccessKey string
 	SecretKey string
-	CDNDomain string
 	UseSSL    bool
 	Region    string
-	// Addressing selects URL style: "auto" (default), "path", or "virtual".
-	// Set "virtual" in YAML/env when the storage endpoint requires virtual-hosted URLs.
-	// With virtual style, Name (the storage bucket) becomes the subdomain host — it is NOT appended to the object path.
-	Addressing string
 	// MaxUploadBytes caps object size for presigned PUT and multipart uploads (0 = unlimited).
 	// When set, clients must declare the upload size so it can be signed into the URL.
 	MaxUploadBytes int64
@@ -295,9 +290,7 @@ func bucketFromEnvGroup(key string, fields map[string]string) (BucketConfig, err
 		Endpoint:            strings.TrimSpace(fields["ENDPOINT"]),
 		AccessKey:           strings.TrimSpace(fields["ACCESSKEY"]),
 		SecretKey:           strings.TrimSpace(fields["SECRETKEY"]),
-		CDNDomain:           strings.TrimSpace(fields["CDNDOMAIN"]),
 		Region:              strings.TrimSpace(fields["REGION"]),
-		Addressing:          strings.TrimSpace(fields["ADDRESSING"]),
 		AllowedContentTypes: splitList(fields["ALLOWEDCONTENTTYPES"]),
 	}
 	if v := strings.TrimSpace(fields["USESSL"]); v != "" {
@@ -330,9 +323,6 @@ func validateBucket(prefix string, b *BucketConfig) error {
 	if err := validateEndpoint(b.Endpoint); err != nil {
 		return fmt.Errorf("%s_ENDPOINT: %w", prefix, err)
 	}
-	if err := validateAddressing(b.Addressing); err != nil {
-		return fmt.Errorf("%s_ADDRESSING: %w", prefix, err)
-	}
 	if b.Region == "" {
 		b.Region = "us-east-1"
 	}
@@ -361,18 +351,6 @@ func (c *Config) GetBucket(key string) (BucketConfig, bool) {
 	return b, ok
 }
 
-// UseVirtualHost reports whether requests should use bucket.endpoint/key style.
-// Name is placed in the hostname, never as a path prefix of the object key.
-// Addressing is taken from YAML/env; empty and "auto" leave bucket lookup to the S3 client.
-func (b BucketConfig) UseVirtualHost() bool {
-	switch strings.ToLower(strings.TrimSpace(b.Addressing)) {
-	case "virtual", "dns", "virtual-hosted":
-		return true
-	default:
-		return false
-	}
-}
-
 // ContentTypeAllowed reports whether contentType matches the bucket allowlist.
 func (b BucketConfig) ContentTypeAllowed(contentType string) bool {
 	if len(b.AllowedContentTypes) == 0 {
@@ -394,7 +372,7 @@ func (b BucketConfig) ContentTypeAllowed(contentType string) bool {
 	return false
 }
 
-// validateEndpoint rejects endpoints minio-go cannot use (paths, queries, bad schemes).
+// validateEndpoint rejects endpoints minio-go cannot use for virtual-hosted requests.
 func validateEndpoint(raw string) error {
 	s := raw
 	if !strings.Contains(s, "://") {
@@ -413,16 +391,10 @@ func validateEndpoint(raw string) error {
 	if strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
 		return fmt.Errorf("must not contain a path or query (got %q)", raw)
 	}
-	return nil
-}
-
-func validateAddressing(v string) error {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "", "auto", "path", "virtual", "dns", "virtual-hosted":
-		return nil
-	default:
-		return fmt.Errorf("addressing must be auto, path, or virtual (got %q)", v)
+	if ip := net.ParseIP(u.Hostname()); ip != nil {
+		return fmt.Errorf("host must be a DNS name for virtual-hosted addressing (got %q)", u.Hostname())
 	}
+	return nil
 }
 
 func envInt(key string, def int) (int, error) {

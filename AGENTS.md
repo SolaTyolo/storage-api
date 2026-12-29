@@ -13,7 +13,8 @@ This repo is the gateway itself. Clients talk to it in one of two ways:
 
 - Metadata: `x-amz-meta-*` + `HeadObject` (no PostgreSQL / metadata DB).
 - JSON API base: `/api/v1`
-- S3 API: `/<bucket>/<key>` (path-style). Virtual-hosted style when `S3_DOMAIN` is set.
+- Client → gateway S3 API: `/<bucket>/<key>` (path-style). Virtual-hosted style when `S3_DOMAIN` is set.
+- Gateway → storage: always virtual-hosted (`{name}.{endpoint-host}/{key}`). No `addressing` field. `endpoint` must be a DNS name, not an IP.
 
 ## Setup and commands
 
@@ -58,7 +59,7 @@ docs/                             # architecture, OpenAPI
 3. **Adapter isolation** — handlers use `adapter.ObjectAdapter` / `adapter.StreamAdapter` via registry; do not hardcode one S3 client in handlers.
 4. **minio-go** — domestic clouds via S3-compatible mode; force ContentType on PresignPut.
 5. **English** in code comments and docs; Chinese only in `README.zh-CN.md`.
-6. **Docker** uses RustFS; set `endpoint` to a host both the gateway and the browser can reach (for example `http://host.docker.internal:9000`) so SigV4 Host matches the client PUT/GET.
+6. **Docker** uses RustFS with `RUSTFS_SERVER_DOMAINS`. Set `endpoint` to the parent DNS host both the gateway and the browser can reach as `{bucket}.<host>` (local default `http://localhost:9000` → `http://uploads.localhost:9000`) so SigV4 Host matches the client PUT/GET.
 
 ## Code conventions
 

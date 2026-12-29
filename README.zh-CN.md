@@ -62,13 +62,13 @@ docs/                  架构、OpenAPI
 | `S3_DOMAIN` | 可选，启用虚拟主机风格：`<bucket>.<S3_DOMAIN>` |
 | `ENV_FILE` | 可选 `.env` 路径；未设置时若存在 `./.env` 则加载。已有进程环境变量优先 |
 | `CONFIG_FILE` | 可选 YAML（见 [config/buckets.yaml](config/buckets.yaml)）。`${VAR}` / `${VAR:-default}` 从环境展开 |
-| `BUCKET_<KEY>_*` | YAML 未声明 `bucket` 时按桶拆分的环境变量。对外 bucket id 用 `<KEY>`（小写）。必填 `ENDPOINT` / `ACCESSKEY` / `SECRETKEY`；可选 `NAME`（底层存储桶，默认等于 key）、`CDNDOMAIN`、`USESSL`、`REGION`、`ADDRESSING`、`MAXUPLOADBYTES`、`ALLOWEDCONTENTTYPES` |
+| `BUCKET_<KEY>_*` | YAML 未声明 `bucket` 时按桶拆分的环境变量。对外 bucket id 用 `<KEY>`（小写）。必填 `ENDPOINT` / `ACCESSKEY` / `SECRETKEY`；可选 `NAME`（底层存储桶，默认等于 key）、`USESSL`、`REGION`、`MAXUPLOADBYTES`、`ALLOWEDCONTENTTYPES`。网关到存储固定 virtual-hosted（`{NAME}.{ENDPOINT host}/{key}`），`ENDPOINT` 必须是 DNS 名。 |
 
 加载顺序：`.env`（只补未设置的键）→ YAML（`CONFIG_FILE`）→ 进程环境变量覆盖。包装镜像可以自带 YAML，密钥仍由 Compose / `.env` 注入。
 
 按 bucket / 前缀 / 读写范围限制的 S3 密钥只能写在 YAML 的 `s3.credentials` 里。
 
-JWT 必须带 `exp`。浏览器只应拿到按用户前缀限定的短期 token，不要下发 `service_role`。配置了 `cdnDomain` 的桶视为公开可读，私有数据请放到单独的桶，通过 `/presign/get` 访问。
+JWT 必须带 `exp`。浏览器只应拿到按用户前缀限定的短期 token，不要下发 `service_role`。公开访问地址（CDN 等）由调用方自己配置；本服务只签发存储 URL。私有对象放到单独的桶，通过 `/presign/get` 访问。
 
 本地 Docker 基础镜像可通过根目录 `.env` 覆盖（见 `.env.example` 中的 `GOLANG_IMAGE` / `ALPINE_IMAGE` 等）。gateway 镜像改为手动发布：GitHub Actions → **Publish gateway image to TCR**。GitHub 不会在打 tag 时自动推送。public 镜像 `solat/obj-gateway` 发布后，再在 befship-backend 包装为 `befship/storage-api`。
 

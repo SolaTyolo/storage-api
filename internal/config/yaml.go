@@ -31,10 +31,8 @@ type fileBucket struct {
 	Endpoint            *string        `yaml:"endpoint"`
 	AccessKey           *string        `yaml:"accessKey"`
 	SecretKey           *string        `yaml:"secretKey"`
-	CDNDomain           *string        `yaml:"cdnDomain"`
 	UseSSL              yamlBool       `yaml:"useSSL"`
 	Region              *string        `yaml:"region"`
-	Addressing          *string        `yaml:"addressing"`
 	MaxUploadBytes      *int64         `yaml:"maxUploadBytes"`
 	AllowedContentTypes yamlStringList `yaml:"allowedContentTypes"`
 }
@@ -158,17 +156,11 @@ func bucketsFromYAML(fc *fileConfig) ([]BucketConfig, error) {
 		if fb.SecretKey != nil {
 			b.SecretKey = strings.TrimSpace(*fb.SecretKey)
 		}
-		if fb.CDNDomain != nil {
-			b.CDNDomain = strings.TrimSpace(*fb.CDNDomain)
-		}
 		if fb.UseSSL.Set {
 			b.UseSSL = fb.UseSSL.Val
 		}
 		if fb.Region != nil {
 			b.Region = strings.TrimSpace(*fb.Region)
-		}
-		if fb.Addressing != nil {
-			b.Addressing = strings.TrimSpace(*fb.Addressing)
 		}
 		if fb.MaxUploadBytes != nil {
 			b.MaxUploadBytes = *fb.MaxUploadBytes
@@ -205,14 +197,8 @@ func overlayBucketFromEnv(key string, b *BucketConfig) error {
 	if v := strings.TrimSpace(os.Getenv(prefix + "_SECRETKEY")); v != "" {
 		b.SecretKey = v
 	}
-	if v := strings.TrimSpace(os.Getenv(prefix + "_CDNDOMAIN")); v != "" {
-		b.CDNDomain = v
-	}
 	if v := strings.TrimSpace(os.Getenv(prefix + "_REGION")); v != "" {
 		b.Region = v
-	}
-	if v := strings.TrimSpace(os.Getenv(prefix + "_ADDRESSING")); v != "" {
-		b.Addressing = v
 	}
 	if v := strings.TrimSpace(os.Getenv(prefix + "_ALLOWEDCONTENTTYPES")); v != "" {
 		b.AllowedContentTypes = splitList(v)

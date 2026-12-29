@@ -59,7 +59,6 @@ type ObjectAdapter interface {
 	ListObjects(ctx context.Context, bucket, prefix, delimiter, continuationToken string, maxKeys int) (*ListResult, error)
 	DeleteObject(ctx context.Context, bucket, key string) error
 	CopyObject(ctx context.Context, bucket, srcKey, destKey string) error
-	CDNURL(bucket, key string) string
 	// Ping verifies the bucket is reachable with the configured credentials.
 	Ping(ctx context.Context, bucket string) error
 }

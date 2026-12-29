@@ -31,8 +31,11 @@ func TestPresignUsesEndpointHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Host != "localhost:9000" {
-		t.Fatalf("presign host = %q, want localhost:9000 (SigV4 Host must match the client)", u.Host)
+	if u.Host != "uploads.localhost:9000" {
+		t.Fatalf("presign host = %q, want uploads.localhost:9000 (virtual-hosted SigV4 Host)", u.Host)
+	}
+	if strings.Contains(u.EscapedPath(), "/uploads/") {
+		t.Fatalf("bucket must not appear in object path: %s", u.Path)
 	}
 	if !strings.Contains(raw, "X-Amz-Signature=") {
 		t.Fatalf("missing signature: %s", raw)
@@ -46,8 +49,7 @@ func TestCOSUsesVirtualHostedPresign(t *testing.T) {
 		Endpoint:   "https://cos.ap-shanghai.myqcloud.com",
 		AccessKey:  "AKIDtest",
 		SecretKey:  "secret",
-		Region:     "ap-shanghai",
-		Addressing: "virtual",
+		Region:    "ap-shanghai",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -91,8 +93,11 @@ func TestPresignFallsBackToEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Host != "rustfs:9000" {
-		t.Fatalf("host = %q", u.Host)
+	if u.Host != "uploads.rustfs:9000" {
+		t.Fatalf("host = %q, want uploads.rustfs:9000", u.Host)
+	}
+	if strings.Contains(u.EscapedPath(), "/uploads/") {
+		t.Fatalf("bucket must not appear in object path: %s", u.Path)
 	}
 }
 
@@ -122,18 +127,6 @@ func TestPresignPutSignsContentLength(t *testing.T) {
 	}
 	if strings.Contains(raw, "content-length") {
 		t.Fatalf("unknown size must not sign content-length: %s", raw)
-	}
-}
-
-func TestCDNURLEscapesKey(t *testing.T) {
-	ad := &MinioAdapter{cdnDomain: "https://cdn.example/uploads"}
-	got := ad.CDNURL("uploads", "a dir/b#1?.png")
-	want := "https://cdn.example/uploads/a%20dir/b%231%3F.png"
-	if got != want {
-		t.Fatalf("CDNURL = %q, want %q", got, want)
-	}
-	if (&MinioAdapter{}).CDNURL("uploads", "x") != "" {
-		t.Fatal("empty cdnDomain must return empty URL")
 	}
 }
 

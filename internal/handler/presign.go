@@ -90,7 +90,6 @@ func (h *Handler) presignPut(r *http.Request, req *uploadReq) (any, error) {
 	}
 	return map[string]string{
 		"uploadUrl": uploadURL,
-		"cdnUrl":    ad.CDNURL(req.Bucket, req.Key),
 	}, nil
 }
 
@@ -275,6 +274,5 @@ func (h *Handler) objectHead(r *http.Request, req *objectHeadReq) (any, error) {
 		"contentType": info.ContentType,
 		"meta":        info.Meta,
 		"etag":        info.ETag,
-		"cdnUrl":      ad.CDNURL(req.Bucket, req.Key),
 	}, nil
 }

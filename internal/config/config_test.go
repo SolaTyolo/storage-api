@@ -52,7 +52,6 @@ func setUploadsBucket(t *testing.T) {
 	t.Setenv("BUCKET_UPLOADS_ENDPOINT", "http://localhost:9000")
 	t.Setenv("BUCKET_UPLOADS_ACCESSKEY", "a")
 	t.Setenv("BUCKET_UPLOADS_SECRETKEY", "b")
-	t.Setenv("BUCKET_UPLOADS_CDNDOMAIN", "http://cdn/uploads")
 	t.Setenv("BUCKET_UPLOADS_USESSL", "false")
 }
 
@@ -129,6 +128,9 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"endpoint with path": {
 			"BUCKET_UPLOADS_ENDPOINT": "http://a:9000/s3",
 		},
+		"endpoint is IP": {
+			"BUCKET_UPLOADS_ENDPOINT": "http://127.0.0.1:9000",
+		},
 	}
 	for name, env := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -142,24 +144,6 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 				t.Fatal("expected error")
 			}
 		})
-	}
-}
-
-func TestUseVirtualHost(t *testing.T) {
-	cases := []struct {
-		cfg  BucketConfig
-		want bool
-	}{
-		{BucketConfig{Endpoint: "http://rustfs:9000"}, false},
-		{BucketConfig{Endpoint: "https://cos.ap-shanghai.myqcloud.com"}, false},
-		{BucketConfig{Endpoint: "https://cos.ap-shanghai.myqcloud.com", Addressing: "path"}, false},
-		{BucketConfig{Endpoint: "https://cos.ap-shanghai.myqcloud.com", Addressing: "virtual"}, true},
-		{BucketConfig{Endpoint: "http://rustfs:9000", Addressing: "virtual"}, true},
-	}
-	for _, tc := range cases {
-		if got := tc.cfg.UseVirtualHost(); got != tc.want {
-			t.Errorf("%+v UseVirtualHost=%v want %v", tc.cfg, got, tc.want)
-		}
 	}
 }
 
@@ -208,7 +192,6 @@ bucket:
     endpoint: http://localhost:9000
     accessKey: yaml-ak
     secretKey: yaml-sk
-    cdnDomain: http://cdn/uploads
     useSSL: false
     region: us-east-1
 `
@@ -248,7 +231,6 @@ bucket:
     accessKey: ak
     secretKey: sk
     region: ap-shanghai
-    addressing: virtual
     useSSL: true
 `
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {

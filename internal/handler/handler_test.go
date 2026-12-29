@@ -92,8 +92,6 @@ func (f *fakeAdapter) CopyObject(_ context.Context, _, src, dst string) error {
 	return nil
 }
 
-func (f *fakeAdapter) CDNURL(_, key string) string { return "https://cdn/" + key }
-
 func (f *fakeAdapter) Ping(context.Context, string) error { return f.pingErr }
 
 type testEnv struct {
@@ -178,7 +176,7 @@ func TestPresignPut(t *testing.T) {
 	tok := token(t, auth.Claims{AllowedPrefixes: []string{"users/1"}})
 
 	status, body := e.post(t, tok, "/presign/put", map[string]any{"bucket": "uploads", "key": "users/1/a.png", "size": 10})
-	if status != http.StatusOK || body["cdnUrl"] != "https://cdn/users/1/a.png" {
+	if status != http.StatusOK || body["uploadUrl"] == "" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 	if e.fake.lastSize != 10 {

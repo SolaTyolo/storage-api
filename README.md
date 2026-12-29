@@ -98,13 +98,13 @@ Read-only calls also use `POST` + JSON so keys and tokens stay out of URLs and a
 | `S3_DOMAIN` | Optional hostname for virtual-hosted-style URLs (`<bucket>.<S3_DOMAIN>`) |
 | `ENV_FILE` | Optional `.env` path. If unset, `./.env` is loaded when present. Existing process env wins |
 | `CONFIG_FILE` | Optional YAML path ([config/buckets.yaml](config/buckets.yaml)). `${VAR}` / `${VAR:-default}` expand from the environment |
-| `BUCKET_<KEY>_*` | Per-bucket env when YAML has no `bucket` map. Clients use `<KEY>` (lowercased) as the public bucket id. `ENDPOINT`, `ACCESSKEY`, `SECRETKEY` required; optional `NAME` (storage bucket, default = key), `CDNDOMAIN`, `USESSL`, `REGION`, `ADDRESSING`, `MAXUPLOADBYTES`, `ALLOWEDCONTENTTYPES` |
+| `BUCKET_<KEY>_*` | Per-bucket env when YAML has no `bucket` map. Clients use `<KEY>` (lowercased) as the public bucket id. `ENDPOINT`, `ACCESSKEY`, `SECRETKEY` required; optional `NAME` (storage bucket, default = key), `USESSL`, `REGION`, `MAXUPLOADBYTES`, `ALLOWEDCONTENTTYPES`. Gateway → storage is always virtual-hosted (`{NAME}.{ENDPOINT host}/{key}`); `ENDPOINT` must be a DNS name. |
 
 Load order: `.env` (fills unset keys) → YAML (`CONFIG_FILE`) → process environment overrides. Wrapped images can bake their own YAML and still inject secrets from Compose / `.env`.
 
 Scoped S3 credentials (bucket / prefixes / scopes) are YAML-only; see `s3.credentials` in [config/buckets.yaml](config/buckets.yaml).
 
-Buckets that set `cdnDomain` are assumed to be publicly readable; keep private data in a separate bucket (see [docs/architecture.md](docs/architecture.md#public-vs-private-buckets)).
+Public display URLs (CDN or otherwise) are a client concern; this service only signs storage URLs. Keep private objects in a separate bucket and serve them via `/presign/get` (see [docs/architecture.md](docs/architecture.md#public-vs-private-buckets)).
 
 ## Gateway image (Tencent TCR)
 

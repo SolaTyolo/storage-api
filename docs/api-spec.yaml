@@ -43,7 +43,6 @@ paths:
                 type: object
                 properties:
                   uploadUrl: { type: string }
-                  cdnUrl: { type: string }
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
@@ -222,7 +221,6 @@ paths:
                     type: object
                     additionalProperties: { type: string }
                   etag: { type: string }
-                  cdnUrl: { type: string }
         "404": { $ref: "#/components/responses/Error" }
   /object/list:
     post:
@@ -261,7 +259,6 @@ paths:
                         size: { type: integer, format: int64 }
                         etag: { type: string }
                         lastModified: { type: string, format: date-time }
-                        cdnUrl: { type: string }
                   isTruncated: { type: boolean }
                   nextContinuationToken: { type: string }
   /object/delete:
@@ -300,7 +297,6 @@ paths:
                 type: object
                 properties:
                   status: { type: string }
-                  cdnUrl: { type: string }
         "404": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:

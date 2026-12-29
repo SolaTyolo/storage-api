@@ -17,36 +17,23 @@ import (
 
 // MinioAdapter implements ObjectAdapter via minio-go (S3-compatible).
 type MinioAdapter struct {
-	client    *minio.Client
-	core      *minio.Core
-	cdnDomain string
-	s3Bucket  string // underlying storage bucket (BucketConfig.Name)
+	client   *minio.Client
+	core     *minio.Core
+	s3Bucket string // underlying storage bucket (BucketConfig.Name)
 }
 
 // NewMinioAdapter builds an adapter for one bucket config.
 func NewMinioAdapter(cfg config.BucketConfig) (*MinioAdapter, error) {
-	lookup := bucketLookup(cfg)
-	client, err := newMinioClient(cfg.Endpoint, cfg.AccessKey, cfg.SecretKey, cfg.UseSSL, cfg.Region, lookup)
+	client, err := newMinioClient(cfg.Endpoint, cfg.AccessKey, cfg.SecretKey, cfg.UseSSL, cfg.Region, minio.BucketLookupDNS)
 	if err != nil {
 		return nil, fmt.Errorf("minio client for %q: %w", cfg.PublicID(), err)
 	}
 
 	return &MinioAdapter{
-		client:    client,
-		core:      &minio.Core{Client: client},
-		cdnDomain: strings.TrimRight(cfg.CDNDomain, "/"),
-		s3Bucket:  cfg.StorageName(),
+		client:   client,
+		core:     &minio.Core{Client: client},
+		s3Bucket: cfg.StorageName(),
 	}, nil
-}
-
-func bucketLookup(cfg config.BucketConfig) minio.BucketLookupType {
-	if cfg.UseVirtualHost() {
-		return minio.BucketLookupDNS
-	}
-	if strings.EqualFold(strings.TrimSpace(cfg.Addressing), "path") {
-		return minio.BucketLookupPath
-	}
-	return minio.BucketLookupAuto
 }
 
 func newMinioClient(rawEndpoint, accessKey, secretKey string, secure bool, region string, lookup minio.BucketLookupType) (*minio.Client, error) {
@@ -242,18 +229,6 @@ func (a *MinioAdapter) Ping(ctx context.Context, bucket string) error {
 		return fmt.Errorf("bucket %q: %w", a.s3Bucket, ErrNotFound)
 	}
 	return nil
-}
-
-// CDNURL returns the public CDN URL for key; bucket is implied by the per-bucket cdnDomain.
-func (a *MinioAdapter) CDNURL(_, key string) string {
-	if a.cdnDomain == "" {
-		return ""
-	}
-	segments := strings.Split(strings.TrimPrefix(key, "/"), "/")
-	for i, s := range segments {
-		segments[i] = url.PathEscape(s)
-	}
-	return a.cdnDomain + "/" + strings.Join(segments, "/")
 }
 
 func normalizeMeta(meta map[string]string) map[string]string {

@@ -12,6 +12,8 @@ services:
       # S3 API CORS (browser presigned PUT/GET). Console CORS is separate.
       RUSTFS_CORS_ALLOWED_ORIGINS: "*"
       RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: "*"
+      # Virtual-hosted S3: Host uploads.localhost[:9000] → bucket uploads
+      RUSTFS_SERVER_DOMAINS: localhost,localhost:9000
       RUSTFS_OBS_LOGGER_LEVEL: info
       RUSTFS_OBS_LOG_DIRECTORY: /var/log/rustfs/
     ports:
@@ -75,21 +77,22 @@ services:
       - "8080:8080"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+      # Gateway in Docker must resolve the virtual-hosted presign/I/O host.
+      - "uploads.localhost:host-gateway"
     environment:
       JWT_SECRET: dev-secret-xxx
       LISTEN_ADDR: ":8080"
       CORS_ALLOWED_ORIGINS: "*"
       # Dual source: omit CONFIG_FILE and use BUCKET_* env, or mount YAML:
       # CONFIG_FILE: /app/config/buckets.yaml
-      # One S3 host for gateway calls and browser presign (SigV4 Host must match).
+      # Parent host for virtual-hosted URLs (uploads.localhost). Browser and
+      # gateway must both resolve {bucket}.localhost; SigV4 Host must match.
       BUCKET_UPLOADS_NAME: uploads
-      BUCKET_UPLOADS_ENDPOINT: http://host.docker.internal:9000
+      BUCKET_UPLOADS_ENDPOINT: http://localhost:9000
       BUCKET_UPLOADS_ACCESSKEY: rustfsadmin
       BUCKET_UPLOADS_SECRETKEY: rustfsadmin
-      BUCKET_UPLOADS_CDNDOMAIN: http://localhost:8081/uploads
       BUCKET_UPLOADS_USESSL: "false"
       BUCKET_UPLOADS_REGION: us-east-1
-      BUCKET_UPLOADS_ADDRESSING: path
       S3_ACCESS_KEY: gateway
       S3_SECRET_KEY: gateway-secret
     depends_on:

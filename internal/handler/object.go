@@ -65,7 +65,6 @@ func (h *Handler) objectList(r *http.Request, req *objectListReq) (any, error) {
 			if !e.LastModified.IsZero() {
 				item["lastModified"] = e.LastModified.UTC().Format(time.RFC3339)
 			}
-			item["cdnUrl"] = ad.CDNURL(req.Bucket, e.Key)
 		}
 		entries = append(entries, item)
 	}
@@ -109,6 +108,5 @@ func (h *Handler) objectCopy(r *http.Request, req *objectCopyReq) (any, error) {
 	}
 	return map[string]string{
 		"status": "ok",
-		"cdnUrl": ad.CDNURL(req.Bucket, req.DestKey),
 	}, nil
 }

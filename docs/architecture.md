@@ -8,7 +8,7 @@
 4. **Native S3 semantics**: resource id is `bucket + key`. The public `bucket` is the YAML/env key. Gateway maps it to the underlying storage `name`.
 5. **No upstream AK/SK on clients**: cloud credentials stay in the Go gateway.
 6. **Multi-vendor adapter**: unified `minio-go` client; domestic clouds use S3-compatible mode.
-7. **Dev / prod parity**: RustFS + Nginx (dev CDN) locally; switch bucket config to OSS/COS in production. For the JSON plane, `endpoint` is the single S3 host for gateway calls and for **signing** browser URLs (SigV4 Host must match the client host — do not rewrite after signing).
+7. **Dev / prod parity**: RustFS + Nginx (dev CDN) locally; switch bucket config to OSS/COS in production. For the JSON plane, `endpoint` is the parent S3 host for gateway calls and for **signing** browser URLs. Gateway → storage is always virtual-hosted (`{name}.{endpoint-host}/{key}`); SigV4 Host must match the client host — do not rewrite after signing. Client → gateway S3 API stays path-style unless `S3_DOMAIN` is set.
 
 ## Data flow
 
@@ -63,7 +63,6 @@ type ObjectAdapter interface {
 	ListObjects(ctx context.Context, bucket, prefix, delimiter, continuationToken string, maxKeys int) (*ListResult, error)
 	DeleteObject(ctx context.Context, bucket, key string) error
 	CopyObject(ctx context.Context, bucket, srcKey, destKey string) error
-	CDNURL(bucket, key string) string
 	Ping(ctx context.Context, bucket string) error
 }
 ```
@@ -86,7 +85,7 @@ Adapters wrap storage errors with `adapter.ErrNotFound`, `ErrInvalid`, `ErrAcces
 
 ### Public vs private buckets
 
-`cdnUrl` is only meaningful for buckets that are publicly readable (anonymous read policy or a public CDN origin). In such a bucket **every** object is readable by anyone who knows the key, so prefix and scope checks only protect writes and presigned GETs. Keep private data in a separate bucket **without** an anonymous policy and without `cdnDomain`, and serve it via `/presign/get` or an authenticated S3 GET. The Docker dev stack makes `uploads` public for convenience.
+A publicly readable bucket (anonymous read policy) exposes **every** object to anyone who knows the key, so prefix and scope checks only protect writes and presigned GETs. Display URLs such as a CDN origin are configured by clients, not by this service. Keep private data in a separate bucket **without** an anonymous policy and serve it via `/presign/get` or an authenticated S3 GET. The Docker dev stack makes `uploads` public for convenience.
 
 ## Configuration sources
 
