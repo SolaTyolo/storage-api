@@ -44,11 +44,11 @@ func TestPresignUsesEndpointHost(t *testing.T) {
 
 func TestCOSUsesVirtualHostedPresign(t *testing.T) {
 	ad, err := NewMinioAdapter(config.BucketConfig{
-		Key:        "develop",
-		Name:       "develop-1490074736",
-		Endpoint:   "https://cos.ap-shanghai.myqcloud.com",
-		AccessKey:  "AKIDtest",
-		SecretKey:  "secret",
+		Key:       "develop",
+		Name:      "develop-1490074736",
+		Endpoint:  "https://cos.ap-shanghai.myqcloud.com",
+		AccessKey: "AKIDtest",
+		SecretKey: "secret",
 		Region:    "ap-shanghai",
 	})
 	if err != nil {
